@@ -37,8 +37,8 @@ body{background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"N
   </div>
 </div>
 <div id="panel">
-  <div class="row"><button id="bStart">시작</button><time id="tStart">-</time></div>
-  <div class="row"><button id="bStop" disabled>정지</button><time id="tStop">-</time></div>
+  <div class="row"><button id="bStart" type="button">시작</button><time id="tStart">-</time></div>
+  <div class="row"><button id="bStop" type="button" disabled>정지</button><time id="tStop">-</time></div>
   <div class="stats"><span>이동거리: <span id="dist">0 m</span></span><span>방위각: <span id="brg">-</span></span></div>
   <div id="legend">방위각(0:N, 90:E, 180:S, 270:W, 360:N)</div>
 </div>
@@ -73,7 +73,9 @@ function initMap() {
 
 const rad = x => x * Math.PI / 180;
 function haversine(a, b) {
-  const R = 6371000, dLat = rad(b[0] - a[0]), dLon = rad(b[1] - a[1]);
+  const R = 6371000;
+  const dLat = rad(b[0] - a[0]);
+  const dLon = rad(b[1] - a[1]);
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
@@ -100,13 +102,13 @@ function onOrientation(e) {
   let deg = null;
   if (typeof e.webkitCompassHeading === 'number') {
     deg = e.webkitCompassHeading;
-  } else if (e.absolute && typeof e.alpha === 'number') {
+  } else if (e.absolute === true && typeof e.alpha === 'number') {
     deg = (360 - e.alpha) % 360;
-  } else if (typeof e.alpha === 'number') {
+  } else if (!hasCompass && typeof e.alpha === 'number') {
     deg = (360 - e.alpha) % 360;
   }
   if (deg != null && !isNaN(deg)) {
-    hasCompass = true;
+    if (e.absolute === true || typeof e.webkitCompassHeading === 'number') hasCompass = true;
     heading = deg;
     showHeading();
   }
@@ -127,7 +129,8 @@ async function enableCompass() {
 async function lookup(ll) {
   const now = Date.now();
   if (now - geoT < 15000 || (geoPos && haversine(geoPos, ll) < 20)) return;
-  geoT = now; geoPos = ll;
+  geoT = now;
+  geoPos = ll;
   try {
     const r = await fetch('https://openstreetmap.org' + ll[0] + '&lon=' + ll[1]);
     const a = (await r.json()).address || {};
@@ -139,7 +142,8 @@ async function lookup(ll) {
 }
 
 function onPos(p) {
-  const c = p.coords, ll = [c.latitude, c.longitude];
+  const c = p.coords;
+  const ll = [c.latitude, c.longitude];
   lastPos = ll;
   $('pos').textContent = '위도:' + c.latitude.toFixed(5) + '  경도:' + c.longitude.toFixed(5) + '  고도:' + (c.altitude == null ? '-' : c.altitude.toFixed(1) + 'm');
 
@@ -209,6 +213,11 @@ initMap();
 enableCompass();
 
 if (navigator.geolocation) {
+  navigator.geolocation.getCurrentPosition(onPos, () => {}, {
+    enableHighAccuracy: false,
+    maximumAge: 10000,
+    timeout: 8000
+  });
   navigator.geolocation.watchPosition(onPos, onErr, {
     enableHighAccuracy: true,
     maximumAge: 1000,
